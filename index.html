@@ -4,54 +4,96 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Recursion: the matryoshka trace</title>
-<link href="https://fonts.googleapis.com/css2?family=Patrick+Hand&family=Courier+Prime&display=swap" rel="stylesheet">
 <style>
 :root{
-  --paper:#f6efe0; --ink:#2b2622; --muted:#8a7f72;
-  --font-ui:'Patrick Hand','Comic Sans MS',cursive;
-  --font-code:'Courier Prime','Courier New',monospace;
+  --paper:#f6efe0; --ink:#2b2622; --muted:#7d7266;
+  --font-ui:'Segoe UI',system-ui,-apple-system,Arial,sans-serif;
+  --font-code:Consolas,'Courier New',monospace;
 }
-@media (prefers-color-scheme: dark){
-  :root{ --paper:#2a2622; --ink:#f1e8d6; --muted:#a39888; }
-}
+@media (prefers-color-scheme: dark){ :root{ --paper:#2a2622; --ink:#f1e8d6; --muted:#a39888; } }
 *{box-sizing:border-box}
-html,body{margin:0;height:100%}
-body{background:var(--paper);color:var(--ink);font-family:var(--font-ui);font-size:20px;
-  padding:env(safe-area-inset-top,0px) 12px env(safe-area-inset-bottom,0px)}
-h1{font-weight:400;font-size:2rem;margin:.6rem 0 .2rem}
-.sub{color:var(--muted);margin:0 0 .8rem}
+html,body{margin:0}
+body{background:var(--paper);color:var(--ink);font-family:var(--font-ui);font-size:17px;padding:0 12px 24px}
+h1{font-weight:600;font-size:1.7rem;margin:.7rem 0 .2rem}
+.sub{color:var(--muted);margin:0 0 .9rem}
 main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;max-width:1100px;margin:auto}
 @media (max-width:760px){ main{grid-template-columns:1fr} }
-
-/* wobbly hand-drawn boxes */
-.box{border:3px solid var(--ink);border-radius:255px 18px 225px 18px/18px 225px 18px 255px;padding:14px 16px;background:transparent}
+.col{display:flex;flex-direction:column;gap:14px;min-width:0}
+.box{border:3px solid var(--ink);border-radius:255px 18px 225px 18px/18px 225px 18px 255px;padding:14px 16px;position:relative}
+h2{font-size:1rem;font-weight:600;margin:0 0 6px;color:var(--muted)}
 
 /* code */
-pre{margin:0;font-family:var(--font-code);font-size:1rem;line-height:1.7;overflow-x:auto}
+pre{margin:0;font-family:var(--font-code);font-size:1.05rem;line-height:1.75;overflow-x:auto}
 .ln{display:block;padding:0 8px;border-left:8px solid transparent;border-radius:6px;white-space:pre}
 .ln.on{color:#fff;font-weight:700}
-.ln.paused{border-left-color:var(--c)}
+#out{min-height:3.6em}
+#out span{display:block;font-weight:700}
 
-/* stage */
-.stage{position:relative;height:440px;overflow:hidden}
-.doll{position:absolute;bottom:6px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center}
-.doll img,.doll svg{height:100%;width:auto;display:block;filter:drop-shadow(0 0 6px var(--c))}
-.doll .tag{position:absolute;top:-2px;font-size:1rem;padding:0 8px;border:2px solid var(--c);background:var(--paper);
-  border-radius:12px 4px 12px 4px;white-space:nowrap}
-.pop{animation:pop .55s cubic-bezier(.3,1.5,.5,1) both}
-.shut{animation:shut .5s ease-in-out both}
-@keyframes pop{from{transform:translateX(-50%) scale(.2);opacity:0}to{transform:translateX(-50%) scale(1);opacity:1}}
-@keyframes shut{0%{transform:translateX(-50%) translateY(-24px)}60%{transform:translateX(-50%) translateY(4px)}100%{transform:translateX(-50%)}}
-@media (prefers-reduced-motion:reduce){.pop,.shut{animation:none}}
+/* stage: dolls are stacked, biggest in the back */
+.stage{position:relative;height:500px;overflow:hidden}
+.doll,.ov{position:absolute;bottom:4px;left:50%;aspect-ratio:576/1051;transform:translateX(-50%)}
+.doll img,.ov img{position:absolute;inset:0;width:100%;height:100%;display:block}
+.doll img{filter:drop-shadow(0 0 5px var(--c))}
+.tag{position:absolute;top:calc(14% - 28px);left:50%;transform:translateX(-50%);font-size:.9rem;padding:0 9px;
+  border:2px solid var(--c);background:var(--paper);border-radius:12px 4px 12px 4px;white-space:nowrap}
+.ov{z-index:60;pointer-events:none}
+.ov .top{clip-path:inset(0 0 46% 0)}
+.ov .bot{clip-path:inset(54% 0 0 0)}
+.ov img{opacity:0}
+
+/* a smaller doll comes out */
+.pop{animation:pop .55s .45s cubic-bezier(.3,1.4,.5,1) both}
+@keyframes pop{from{transform:translateX(-50%) scale(.3);opacity:0}to{transform:translateX(-50%) scale(1);opacity:1}}
+/* the bigger doll opens, then the open drawing disappears */
+.opening .top{animation:tOpen .9s both}
+.opening .bot{animation:bOpen .9s both}
+@keyframes tOpen{0%{transform:translateY(11%);opacity:1}40%{transform:none;opacity:1}100%{transform:translateY(-6%);opacity:0}}
+@keyframes bOpen{0%{transform:translateY(-3%);opacity:1}40%{transform:none;opacity:1}100%{transform:none;opacity:0}}
+/* going back up: the smaller doll is closed in again */
+.ghost{z-index:55;transform-origin:50% 100%;animation:tuck .8s both}
+@keyframes tuck{0%{transform:translateX(-50%) scale(1);opacity:1}100%{transform:translateX(-50%) scale(.3);opacity:0}}
+.closing .top{animation:tClose .9s both}
+.closing .bot{animation:bClose .9s both}
+@keyframes tClose{0%{transform:translateY(-6%);opacity:0}25%{transform:none;opacity:1}70%{transform:translateY(11%);opacity:1}100%{transform:translateY(11%);opacity:0}}
+@keyframes bClose{0%{opacity:0}25%{transform:none;opacity:1}70%{transform:translateY(-3%);opacity:1}100%{transform:translateY(-3%);opacity:0}}
+@media (prefers-reduced-motion:reduce){ .pop{animation:none} .ov,.ghost{display:none} }
+
+/* dolls further back are faded */
+.doll.back{opacity:.4}
+.dim{animation:dim .5s .3s both}
+@keyframes dim{from{opacity:1}to{opacity:.4}}
+.wake{animation:wake .5s .5s both}
+@keyframes wake{from{opacity:.4}to{opacity:1}}
+
+/* arrow from the recursive call to the next line */
+.arrow{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.arrow path{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.arrow .halo{stroke:var(--paper);stroke-width:7}
+.arrow .line,.arrow .halo{stroke-dasharray:1;stroke-dashoffset:1;animation:draw .6s .55s ease-out forwards}
+.arrow .head{stroke-width:3.2;opacity:0;animation:show .15s 1.1s forwards}
+.arrow .line{stroke-width:3.2}
+@keyframes draw{to{stroke-dashoffset:0}}
+@keyframes show{to{opacity:1}}
+@media (prefers-reduced-motion:reduce){
+  .dim,.wake{animation:none}
+  .arrow .line,.arrow .halo{animation:none;stroke-dashoffset:0}
+  .arrow .head{animation:none;opacity:1}
+}
 
 /* info + controls */
-#note{min-height:2.6em;margin:.6rem 0}
+#note{min-height:2.8em;margin:0}
 #frames{margin:0;padding:0;list-style:none}
-#frames li{display:inline-block;margin:2px 6px 2px 0;padding:0 10px;border:2px solid var(--c);border-radius:14px 4px 14px 4px}
-.controls{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
-button{font:inherit;color:var(--ink);background:transparent;border:3px solid var(--ink);padding:2px 16px;cursor:pointer;
-  border-radius:255px 14px 225px 14px/14px 225px 14px 255px}
-button:hover{background:var(--ink);color:var(--paper)}
+#frames li{display:inline-block;margin:2px 6px 2px 0;padding:0 10px;border:2px solid var(--c);border-radius:14px 4px 14px 4px;font-family:var(--font-code);font-size:.95rem}
+.controls{display:flex;gap:10px;flex-wrap:wrap}
+button{font:inherit;color:var(--ink);background:transparent;border:0;padding:0;cursor:pointer}
+.controls button{position:relative;display:inline-flex;align-items:center;justify-content:center;width:110px;height:83px}
+.controls button img{display:block;width:100%;height:100%;object-fit:contain}
+@media (prefers-color-scheme:dark){.controls button img{filter:invert(1)}}
+#play.is-playing img{visibility:hidden}
+#play.is-playing::after{content:"";position:absolute;width:26px;height:36px;
+  background:linear-gradient(to right,currentColor 0 8px,transparent 8px 18px,currentColor 18px 26px)}
+button:hover:not(:disabled){filter:brightness(.85)}
+button:disabled{opacity:.4;cursor:default}
 button:focus-visible{outline:3px dashed var(--ink);outline-offset:3px}
 </style>
 </head>
@@ -60,104 +102,118 @@ button:focus-visible{outline:3px dashed var(--ink);outline-offset:3px}
 <p class="sub">Press → or “Next”. Every call opens a smaller doll; every return closes it again.</p>
 
 <main>
-  <section class="box"><pre id="code" aria-label="C++ code"></pre></section>
-  <section>
+  <div class="col">
+    <section class="box"><pre id="code" aria-label="C++ code"></pre></section>
+    <section class="box"><h2>Console output</h2><pre id="out"></pre></section>
+  </div>
+  <div class="col">
     <div class="box stage" id="stage"></div>
-    <div id="note" aria-live="polite"></div>
+    <p id="note" aria-live="polite"></p>
     <ul id="frames"></ul>
+    <!-- Navigation and playback buttons are defined here. -->
     <div class="controls">
-      <button id="back">← Back</button>
-      <button id="next">Next →</button>
-      <button id="play">Play</button>
-      <button id="reset">Restart</button>
+      <button id="back" aria-label="Back"><img src="img/back.png" alt=""></button>
+      <button id="next" aria-label="Next"><img src="img/next.png" alt=""></button>
+      <button id="play" aria-label="Play"><img src="img/play.png" alt=""></button>
+      <button id="reset" aria-label="Restart"><img src="img/restart.png" alt=""></button>
     </div>
-  </section>
+  </div>
 </main>
 
 <script>
-/* ============ 1) SETTINGS: change these ============ */
+/* ============ 1) SETTINGS ============ */
 const IMG_CLOSED = 'img/matryoshka.png';        // whole doll
-const IMG_OPEN   = 'img/matryoshka-split.png';  // split / opened doll
-const SHRINK     = 0.78;                        // each deeper doll is this much smaller
-const STAGE_H    = 420;                         // height of the biggest doll in px
-const COLORS     = ['#c0392b','#2e7d9a','#6a9a2a','#b9770e','#7d4ea3','#c2477f']; // one per depth
+const IMG_OPEN   = 'img/matryoshka-split.png';  // opened doll (only used for the animation)
+const START_N    = 3;      // the value main passes in: 3 gives 4 dolls (n = 3, 2, 1, 0)
+const SHRINK     = 0.78;   // each deeper doll is this much smaller
+const STAGE_H    = 480;    // height of the biggest doll image in px
+const COLORS     = ['#c0392b','#2e7d9a','#6a9a2a','#b9770e','#7d4ea3','#c2477f'];
 
-/* ============ 2) THE C++ CODE (one string per line) ============ */
+/* ============ 2) THE C++ CODE ============ */
 const CODE = [
- 'int fact(int n) {',
- '    if (n <= 1)',
- '        return 1;',
- '    int r = fact(n - 1);',
- '    return n * r;',
- '}',
- '',
- 'int main() {',
- '    cout << fact(4);',
- '}'
+ 'void recursive_function(int n) {',   // 0
+ '    if (n == 0) {',                  // 1
+ '        cout << 0 << endl;',         // 2
+ '        return;',                    // 3
+ '    }',                              // 4
+ '',                                   // 5
+ '    recursive_function(n - 1);',     // 6
+ '    cout << n << endl;',             // 7
+ '}',                                  // 8
+ '',                                   // 9
+ 'int main() {',                       // 10
+ `    recursive_function(${START_N});`,// 11
+ '}'                                   // 12
 ];
+const CALL_LINE = 6;
 
 /* ============ 3) THE TRACE: mirrors the code above ============
-   snap(line, text, event)  event: 'line' | 'enter' | 'return'
-   frame = { n, r, leaf }  (add any variables you want to show) */
-const steps = [], stack = [];
-const snap = (line, text, event='line') =>
-  steps.push({line, text, event, stack: stack.map(f => ({...f}))});
+   snap(line, text, extra)   extra: {event:'enter'} or {event:'resume', ghost:depthOfClosedDoll} */
+const steps = [], stack = [], output = [];
+const snap = (line, text, extra = {}) =>
+  steps.push({line, text, event:'line', ...extra, stack: stack.map(f => ({...f})), out: output.slice()});
+const print = (v, d) => output.push({v, d});
 
-function fact(n){
-  const f = {n, r:'?', leaf:n<=1};
-  stack.push(f);
-  snap(0, `fact(${n}) opens a new doll`, 'enter');
-  snap(1, `Is ${n} <= 1 ?`);
-  if(n<=1){
-    snap(2, 'Base case: the smallest doll. Return 1.');
-    f.ret = 1; snap(2, 'Doll closes, we go back up', 'return');
-    stack.pop(); return 1;
+function recursive_function(n){
+  const d = stack.length;
+  stack.push({n, leaf: n === 0});
+  snap(0, `recursive_function(${n}) starts. A new doll opens.`, {event:'enter'});
+  snap(1, `Is n == 0 ? n is ${n}, so ${n === 0 ? 'yes' : 'no'}.`);
+  if (n === 0){
+    print(0, d); snap(2, 'Base case: print 0.');
+    snap(3, 'return: this is the smallest doll. We go back up.');
+    stack.pop();
+    return;
   }
-  snap(3, `Not yet. Call fact(${n-1}) and open the next doll`);
-  const r = fact(n-1);
-  f.r = r;
-  snap(3, `Back in fact(${n}): r = ${r}`);
-  snap(4, `Return ${n} * ${r} = ${n*r}`);
-  f.ret = n*r; snap(4, `fact(${n}) closes`, 'return');
-  stack.pop(); return n*r;
+  snap(CALL_LINE, `Call recursive_function(${n - 1}): open the next, smaller doll.`);
+  recursive_function(n - 1);
+  print(n, d);
+  snap(7, `Back from the smaller doll. Now print n = ${n}.`, {event:'resume', ghost: d + 1, arrow:[CALL_LINE, 7]});
+  snap(8, `End of the function: this doll closes and we go back up.`);
+  stack.pop();
 }
-steps.push({line:7, text:'main starts', event:'line', stack:[]});
-steps.push({line:8, text:'main calls fact(4)', event:'line', stack:[]});
-fact(4);
-steps.push({line:8, text:'fact(4) = 24, printed. Done!', event:'line', stack:[]});
+snap(10, 'main starts.');
+snap(11, `main calls recursive_function(${START_N}).`);
+recursive_function(START_N);
+snap(12, 'Back in main. Done!', {event:'resume', ghost: 0});
 
 /* ============ 4) RENDERING (no need to touch) ============ */
 const $ = id => document.getElementById(id);
 const col = d => COLORS[d % COLORS.length];
+const size = d => STAGE_H * Math.pow(SHRINK, d);
 let i = 0, timer = null;
 
-function placeholder(color, open){ // used until your own images exist
-  const gap = open ? 16 : 0;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 140">
-  <path d="M50 ${4-0} C20 ${4+0} 14 ${50} 12 ${80} C10 ${120} 30 136 50 136 C70 136 90 120 88 80 C86 50 80 4 50 4Z"
-   fill="${color}" fill-opacity=".25" stroke="#2b2622" stroke-width="3"/>
-  <path d="M14 ${64+gap} Q50 ${78+gap} 86 ${64+gap}" fill="none" stroke="#2b2622" stroke-width="3"/>
-  <circle cx="50" cy="44" r="20" fill="#f6efe0" stroke="#2b2622" stroke-width="3"/>
-  <circle cx="43" cy="42" r="2.5"/><circle cx="57" cy="42" r="2.5"/>
-  <path d="M42 52 Q50 58 58 52" fill="none" stroke="#2b2622" stroke-width="2.5"/></svg>`;
-  return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+function el(cls, d, html){
+  const e = document.createElement('div');
+  e.className = cls; e.style.height = size(d) + 'px'; e.style.setProperty('--c', col(d));
+  e.innerHTML = html; return e;
 }
+const whole = d => `<img src="${IMG_CLOSED}" alt="">`;
+const halves = () => `<img class="top" src="${IMG_OPEN}" alt=""><img class="bot" src="${IMG_OPEN}" alt="">`;
 
-function doll(frame, d, state, isTop, ev){
-  const el = document.createElement('div');
-  el.className = 'doll' + (isTop && ev==='enter' ? ' pop' : '') + (isTop && ev==='return' ? ' shut' : '');
-  el.style.height = (STAGE_H * Math.pow(SHRINK, d)) + 'px';
-  el.style.zIndex = 20 - d;
-  el.style.setProperty('--c', col(d));
-  const img = document.createElement('img');
-  const src = state === 'open' ? IMG_OPEN : IMG_CLOSED;
-  img.src = src; img.alt = `doll for fact(${frame.n})`;
-  img.onerror = () => { img.onerror = null; img.src = placeholder(col(d), state==='open'); };
-  el.appendChild(img);
-  const tag = document.createElement('span');
-  tag.className = 'tag'; tag.textContent = `fact(${frame.n})`;
-  el.appendChild(tag);
-  return el;
+function drawArrow(from, to, color){
+  const box = $('code').parentElement, br = box.getBoundingClientRect(), L = $('code').children;
+  const rng = (node, a, b) => { const r = document.createRange();
+    r.setStart(node.firstChild, a); r.setEnd(node.firstChild, b); return r.getBoundingClientRect(); };
+  const end = rng(L[from], 0, CODE[from].length);
+  const off = CODE[to].search(/\S/), start = rng(L[to], off, off + 1);
+  const toRow = L[to].getBoundingClientRect(), toText = rng(L[to], 0, CODE[to].length);
+  const x1 = end.right - br.left + 6, y1 = end.top + end.height / 2 - br.top;
+  const xs = start.left - br.left, y2 = start.top + start.height / 2 - br.top;
+  const yb = toRow.bottom - br.top + 3;
+  const xr = Math.max(x1, toText.right - br.left) + 26;
+  const ex = xs - 3, ey = y2 + 4, cx = xs - 16, cy = yb - 1;   // end point and last control point
+  const d = `M${x1},${y1} C${xr},${y1} ${xr},${yb} ${xr - 26},${yb} L${xs + 30},${yb} C${xs + 6},${yb} ${cx},${cy} ${ex},${ey}`;
+  const ux = ex - cx, uy = ey - cy, m = Math.hypot(ux, uy), a = 0.5, len = 11;
+  const tip = sign => { const c = Math.cos(a), t = sign * Math.sin(a);
+    return [ex - len * (ux * c - uy * t) / m, ey - len * (ux * t + uy * c) / m]; };
+  const [p1x, p1y] = tip(1), [p2x, p2y] = tip(-1);
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'arrow'); svg.setAttribute('aria-hidden', 'true');
+  svg.innerHTML = `<path class="halo" pathLength="1" d="${d}"/>
+    <path class="line" pathLength="1" stroke="${color}" d="${d}"/>
+    <path class="head" stroke="${color}" d="M${p1x},${p1y} L${ex},${ey} L${p2x},${p2y}"/>`;
+  box.appendChild(svg);
 }
 
 function render(){
@@ -165,40 +221,55 @@ function render(){
   // code
   $('code').innerHTML = CODE.map((t, k) => {
     let cls = 'ln', style = '';
-    s.stack.forEach((f, d) => { if (d < top && f.pausedLine === undefined) {} });
-    if (k === s.line) {
-      cls += ' on';
-      style = `background:${top >= 0 ? col(top) : 'var(--ink)'}`;
-    } else if (top > 0 && k === 3) {            // callers waiting at the recursive call
-      cls += ' paused'; style = `--c:${col(top-1)}`;
-    }
+    if (k === s.line) { cls += ' on'; style = `background:${top >= 0 ? col(top) : 'var(--ink)'}`; }
     return `<span class="${cls}" style="${style}">${t.replace(/&/g,'&amp;').replace(/</g,'&lt;') || ' '}</span>`;
   }).join('');
+  // arrow: we came out of the recursive call and go on with the next line
+  document.querySelectorAll('.arrow').forEach(a => a.remove());
+  if (s.arrow) drawArrow(s.arrow[0], s.arrow[1], col(s.ghost));
+  // console output
+  $('out').innerHTML = s.out.map(o => `<span style="color:${col(o.d)}">${o.v}</span>`).join('') || ' ';
   // stage
   const st = $('stage'); st.innerHTML = '';
   s.stack.forEach((f, d) => {
-    const isTop = d === top;
-    const state = (isTop && (f.leaf || s.event === 'return')) ? 'closed' : 'open';
-    st.appendChild(doll(f, d, state, isTop, s.event));
+    let cls = 'doll';
+    if (d < top) { cls += ' back' + (s.event === 'enter' && d === top - 1 ? ' dim' : ''); }
+    else if (s.event === 'enter') cls += ' pop';
+    else if (s.event === 'resume') cls += ' wake';
+    const doll = el(cls, d, whole(d));
+    doll.style.zIndex = 10 + d;
+    doll.insertAdjacentHTML('beforeend', `<span class="tag">n = ${f.n}</span>`);
+    st.appendChild(doll);
   });
+  if (s.event === 'enter' && top > 0) {           // the bigger doll opens
+    const ov = el('ov opening', top - 1, halves()); st.appendChild(ov);
+  }
+  if (s.event === 'resume') {                      // the smaller doll is closed in
+    const g = el('doll ghost', s.ghost, whole(s.ghost)); st.appendChild(g);
+    if (top >= 0) st.appendChild(el('ov closing', top, halves()));
+  }
   // text + frame list
   $('note').textContent = s.text;
   $('frames').innerHTML = s.stack.map((f, d) =>
-    `<li style="--c:${col(d)}">fact(${f.n}) r=${f.r}</li>`).join('');
+    `<li style="--c:${col(d)}">recursive_function(${f.n})</li>`).join('');
   $('back').disabled = i === 0;
   $('next').disabled = i === steps.length - 1;
 }
 
-function go(k){ i = Math.max(0, Math.min(steps.length-1, k)); render(); if (i === steps.length-1) stop(); }
-function stop(){ clearInterval(timer); timer = null; $('play').textContent = 'Play'; }
-$('next').onclick  = () => { stop(); go(i+1); };
-$('back').onclick  = () => { stop(); go(i-1); };
+function go(k){ i = Math.max(0, Math.min(steps.length - 1, k)); render(); if (i === steps.length - 1) stop(); }
+function setPlaying(playing){
+  $('play').classList.toggle('is-playing', playing);
+  $('play').setAttribute('aria-label', playing ? 'Pause' : 'Play');
+}
+function stop(){ clearInterval(timer); timer = null; setPlaying(false); }
+$('next').onclick  = () => { stop(); go(i + 1); };
+$('back').onclick  = () => { stop(); go(i - 1); };
 $('reset').onclick = () => { stop(); go(0); };
 $('play').onclick  = () => {
   if (timer) return stop();
-  if (i === steps.length-1) go(0);
-  $('play').textContent = 'Pause';
-  timer = setInterval(() => go(i+1), 1100);
+  if (i === steps.length - 1) go(0);
+  setPlaying(true);
+  timer = setInterval(() => go(i + 1), 1500);
 };
 addEventListener('keydown', e => {
   if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); $('next').click(); }
